@@ -424,3 +424,133 @@ func GetDeliveryAttemptsForInvestigation(
 
     return attempts, nil
 }
+
+func CountDeliveriesByEnvironment(
+	db *pgxpool.Pool,
+	ctx context.Context,
+	environmentID string,
+	status string,
+) (int64, error) {
+	var count int64
+
+	err := db.QueryRow(
+		ctx,
+		`SELECT COUNT(*)
+		 FROM deliveries d
+		 INNER JOIN events e ON e.id = d.event_id
+		 WHERE e.environment_id = $1
+		   AND ($2 = '' OR d.status = $2)`,
+		environmentID,
+		status,
+	).Scan(&count)
+	if err != nil {
+		return 0, err
+	}
+
+	return count, nil
+}
+
+func ListDeliveriesForAI(
+	db *pgxpool.Pool,
+	ctx context.Context,
+	environmentID string,
+	status string,
+	destinationName string,
+	from *time.Time,
+	to *time.Time,
+	responseStatus *int,
+	retryExhausted *bool,
+	limit int,
+	offset int,
+) ([]models.DeliveryList, int, error) {
+	rows, err := db.Query(
+		ctx,
+		`SELECT d.id, d.status, e.type, dest.name, d.created_at
+		FROM deliveries d
+		INNER JOIN destinations dest ON dest.id = d.destination_id
+		INNER JOIN events e ON d.event_id = e.id
+		WHERE e.environment_id = $1
+		AND ($2 = '' OR d.status = $2)
+		AND ($3 = '' OR LOWER(dest.name) = LOWER($3))
+		AND ($4::timestamptz IS NULL OR d.created_at >= $4)
+		AND ($5::timestamptz IS NULL OR d.created_at <= $5)
+		AND ($6::integer IS NULL OR d.response_status = $6)
+		AND (
+			$7::boolean IS NULL
+			OR ($7 = TRUE AND d.status = 'failed' AND d.attempt_count >= d.max_attempts)
+			OR ($7 = FALSE AND NOT (d.status = 'failed' AND d.attempt_count >= d.max_attempts))
+		)
+		ORDER BY d.created_at DESC
+		LIMIT $8 OFFSET $9`,
+		environmentID,
+		status,
+		destinationName,
+		from,
+		to,
+		responseStatus,
+		retryExhausted,
+		limit,
+		offset,
+	)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+
+	var deliveries []models.DeliveryList
+
+	for rows.Next() {
+		var delivery models.DeliveryList
+
+		err := rows.Scan(
+			&delivery.ID,
+			&delivery.Status,
+			&delivery.EventType,
+			&delivery.DestinationName,
+			&delivery.CreatedAt,
+		)
+		if err != nil {
+			return nil, 0, err
+		}
+
+		deliveries = append(deliveries, delivery)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, 0, err
+	}
+
+	var total int
+
+	err = db.QueryRow(
+		ctx,
+		`SELECT COUNT(*)
+		FROM deliveries d
+		INNER JOIN destinations dest ON dest.id = d.destination_id
+		INNER JOIN events e ON d.event_id = e.id
+		WHERE e.environment_id = $1
+		AND ($2 = '' OR d.status = $2)
+		AND ($3 = '' OR LOWER(dest.name) = LOWER($3))
+		AND ($4::timestamptz IS NULL OR d.created_at >= $4)
+		AND ($5::timestamptz IS NULL OR d.created_at <= $5)
+		AND ($6::integer IS NULL OR d.response_status = $6)
+		AND (
+			$7::boolean IS NULL
+			OR ($7 = TRUE AND d.status = 'failed' AND d.attempt_count >= d.max_attempts)
+			OR ($7 = FALSE AND NOT (d.status = 'failed' AND d.attempt_count >= d.max_attempts))
+		)`,
+		environmentID,
+		status,
+		destinationName,
+		from,
+		to,
+		responseStatus,
+		retryExhausted,
+	).Scan(&total)
+
+	if err != nil {
+		return nil, 0, err
+	}
+
+	return deliveries, total, nil
+}
