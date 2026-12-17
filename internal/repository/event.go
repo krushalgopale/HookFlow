@@ -90,7 +90,8 @@ func ListEvents(
 
 	err = db.QueryRow(
 		ctx,
-		`SELECT COUNT(*) FROM events`,
+		`SELECT COUNT(*) FROM events WHERE environment_id = $1`,
+		environmentID,
 	).Scan(&total)
 	if err != nil {
 		return nil, 0, err

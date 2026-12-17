@@ -78,7 +78,7 @@ func ListDeliveriesByEnvironment(
 ) ([]models.DeliveryListItem, int, error) {
 	rows, err := db.Query(
 		ctx,
-		`SELECT d.status, e.type, dest.name, d.created_at FROM deliveries d INNER JOIN destinations dest ON dest.id = d.destination_id INNER JOIN events e ON d.event_id = e.id WHERE e.environment_id = $1 AND ($2 = '' OR d.status = $2) AND ($3 = '' OR LOWER(dest.name) = LOWER($3)) AND ($4::timestamptz IS NULL OR d.created_at >= $4) AND ($5::timestamptz IS NULL OR d.created_at <= $5) AND ($6::integer IS NULL OR d.response_status = $6) AND ($7::boolean IS NULL OR ($7 = TRUE AND d.status = 'failed' AND d.attempt_count >= d.max_attempts) OR ($7 = FALSE AND NOT (d.status = 'failed' AND d.attempt_count >= d.max_attempts))) ORDER BY d.created_at DESC LIMIT $8 OFFSET $9`,
+		`SELECT d.id, d.status, e.type, dest.name, d.created_at FROM deliveries d INNER JOIN destinations dest ON dest.id = d.destination_id INNER JOIN events e ON d.event_id = e.id WHERE e.environment_id = $1 AND ($2 = '' OR d.status = $2) AND ($3 = '' OR LOWER(dest.name) = LOWER($3)) AND ($4::timestamptz IS NULL OR d.created_at >= $4) AND ($5::timestamptz IS NULL OR d.created_at <= $5) AND ($6::integer IS NULL OR d.response_status = $6) AND ($7::boolean IS NULL OR ($7 = TRUE AND d.status = 'failed' AND d.attempt_count >= d.max_attempts) OR ($7 = FALSE AND NOT (d.status = 'failed' AND d.attempt_count >= d.max_attempts))) ORDER BY d.created_at DESC LIMIT $8 OFFSET $9`,
 		environmentID,
 		status,
 		destinationName,
@@ -100,6 +100,7 @@ func ListDeliveriesByEnvironment(
 		var delivery models.DeliveryListItem
 
 		err := rows.Scan(
+			&delivery.ID,
 			&delivery.Status,
 			&delivery.EventType,
 			&delivery.DestinationName,
@@ -184,7 +185,7 @@ func ListDeliveriesByEvent(
 ) ([]models.DeliveryListItem, error) {
 	rows, err := db.Query(
 		ctx,
-		`SELECT  d.status, e.type, dest.name, d.created_at FROM deliveries d INNER JOIN destinations dest ON d.destination_id = dest.id INNER JOIN events e ON d.event_id = e.id WHERE d.event_id = $1 AND e.environment_id = $2 AND ($3 = '' OR d.status = $3) AND ($4 = '' OR LOWER(dest.name) = LOWER($4)) AND ($5::timestamptz IS NULL OR d.created_at >= $5) AND ($6::timestamptz IS NULL OR d.created_at <= $6) AND ($7::integer IS NULL OR d.response_status = $7) ORDER BY d.created_at DESC`,
+		`SELECT d.id, d.status, e.type, dest.name, d.created_at FROM deliveries d INNER JOIN destinations dest ON d.destination_id = dest.id INNER JOIN events e ON d.event_id = e.id WHERE d.event_id = $1 AND e.environment_id = $2 AND ($3 = '' OR d.status = $3) AND ($4 = '' OR LOWER(dest.name) = LOWER($4)) AND ($5::timestamptz IS NULL OR d.created_at >= $5) AND ($6::timestamptz IS NULL OR d.created_at <= $6) AND ($7::integer IS NULL OR d.response_status = $7) ORDER BY d.created_at DESC`,
 		eventID,
 		environmentID,
 		status,
@@ -204,6 +205,7 @@ func ListDeliveriesByEvent(
 		var delivery models.DeliveryListItem
 
 		err := rows.Scan(
+			&delivery.ID,
 			&delivery.Status,
 			&delivery.EventType,
 			&delivery.DestinationName,
@@ -263,13 +265,14 @@ func GetDeliveryForExecution(
 	var delivery models.Delivery
 	err := db.QueryRow(
 		ctx,
-		`SELECT id, event_id, destination_id, status, max_attempts, next_attempt_at FROM deliveries WHERE id = $1`,
+		`SELECT id, event_id, destination_id, status, attempt_count, max_attempts, next_attempt_at FROM deliveries WHERE id = $1`,
 		deliveryID,
 	).Scan(
 		&delivery.ID,
 		&delivery.EventID,
 		&delivery.DestinationID,
 		&delivery.Status,
+		&delivery.AttemptCount,
 		&delivery.MaxAttempts,
 		&delivery.NextAttemptAt,
 	)
@@ -320,7 +323,7 @@ func ListDeliveryAttemptByDeliveryID(
 ) ([]models.DeliveryAttemptListItem, int, error) {
 	rows, err := db.Query(
 		ctx,
-		`SELECT dest.name, da.attempt_number, da.status, da.created_at FROM delivery_attempts da INNER JOIN deliveries d ON d.id = da.delivery_id INNER JOIN destinations dest ON d.destination_id = dest.id WHERE da.delivery_id = $1 AND dest.environment_id = $2 AND ($3 = '' OR da.status = $3) AND ($4 = '' OR LOWER(dest.name) = LOWER($4)) AND ($5::timestamptz IS NULL OR da.created_at >= $5) AND ($6::timestamptz IS NULL OR da.created_at <= $6) AND ($7::integer IS NULL OR da.response_status = $7) ORDER BY da.attempt_number ASC LIMIT $8 OFFSET $9`,
+		`SELECT da.id, dest.name, da.attempt_number, da.status, da.created_at FROM delivery_attempts da INNER JOIN deliveries d ON d.id = da.delivery_id INNER JOIN destinations dest ON d.destination_id = dest.id WHERE da.delivery_id = $1 AND dest.environment_id = $2 AND ($3 = '' OR da.status = $3) AND ($4 = '' OR LOWER(dest.name) = LOWER($4)) AND ($5::timestamptz IS NULL OR da.created_at >= $5) AND ($6::timestamptz IS NULL OR da.created_at <= $6) AND ($7::integer IS NULL OR da.response_status = $7) ORDER BY da.attempt_number ASC LIMIT $8 OFFSET $9`,
 		deliveryID,
 		environmentID,
 		status,
@@ -342,6 +345,7 @@ func ListDeliveryAttemptByDeliveryID(
 		var deliveryAttempt models.DeliveryAttemptListItem
 
 		err := rows.Scan(
+			&deliveryAttempt.ID,
 			&deliveryAttempt.DestinationName,
 			&deliveryAttempt.AttemptNumber,
 			&deliveryAttempt.Status,

@@ -59,6 +59,10 @@ func Routes(db *pgxpool.Pool, conn *amqp091.Connection, aiClient *ai.Client) *ht
 	mux.Handle("GET /environment/{env_id}/event/{evt_id}/deliveries", middleware.Auth(handler.ListEventDeliveries(db)))
 	mux.Handle("GET /environment/{env_id}/event/{evt_id}/delivery/{id}", middleware.Auth(handler.GetEventDelivery(db)))
 	mux.Handle("GET /environment/{env_id}/delivery/{del_id}/attempts", middleware.Auth(handler.ListDeliveryAttemptsByDelivery(db)))
+
+	// Dashboard
+	mux.Handle("GET /environment/{env_id}/dashboard/summary", middleware.Auth(handler.GetDashboardSummary(db)))
+	mux.Handle("GET /environment/{env_id}/dashboard/metrics", middleware.Auth(handler.GetDashboardMetrics(db)))
 	
 	// AI 
 	mux.Handle("POST /ai/analyze", middleware.Auth(handler.AnalyzeFailure(aiClient)))

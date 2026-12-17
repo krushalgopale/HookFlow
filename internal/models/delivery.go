@@ -33,6 +33,7 @@ type DeliveryAttempt struct {
 }
 
 type DeliveryListItem struct {
+	ID              string    `json:"id"`
 	DestinationName string    `json:"destination_name"`
 	EventType       string    `json:"event_type"`
 	Status          string    `json:"status"`
@@ -40,6 +41,7 @@ type DeliveryListItem struct {
 }
 
 type DeliveryAttemptListItem struct {
+	ID              string    `json:"id"`
 	DestinationName string    `json:"destination_name"`
 	AttemptNumber   int       `json:"attempt_number"`
 	Status          string    `json:"status"`
